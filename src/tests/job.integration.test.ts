@@ -33,7 +33,8 @@ describe.skipIf(!integrationEnabled)("Job database integration", () => {
   beforeAll(async () => {
     process.env.DATABASE_URL = process.env.DATABASE_URL_TEST;
 
-    ({ prisma } = await import("../config/prisma.js"));
+    const prismaModule = await import("../config/prisma.js");
+    prisma = prismaModule.initPrisma();
     jobRepository = await import("../repositories/job.repository.js");
     jobService = await import("../services/job.service.js");
 
