@@ -1,10 +1,14 @@
-import { prisma } from "./prisma.js";
-import { SERVER_CONFIG } from "./server.config.js";
+import { initPrisma } from "./prisma.js";
 
 const connectDB = async (retries: number = 5, delay: number = 5000): Promise<void> => {
+  // Initialize the Prisma client here, after dotenv/tsx has populated process.env.
+  // All repositories access `prisma` via the Proxy, which reads from globalForPrisma.prisma
+  // set by initPrisma() below.
+  const prismaClient = initPrisma();
+
   for (let i = 0; i < retries; i++) {
     try {
-      await prisma.$connect();
+      await prismaClient.$connect();
       console.log("PostgreSQL connected successfully via Prisma");
       return;
     } catch (error) {
