@@ -89,9 +89,7 @@ describe("createJob", () => {
       createdById: "user-123",
     });
 
-    expect(mocks.redisDel).toHaveBeenCalledWith(
-      "cache:jobs:org-123"
-    );
+    expect(mocks.redisDel).toHaveBeenCalledWith(["cache:jobs:org-123"]);
   });
 
   it("throws a 400 error when required fields are missing", async () => {
@@ -163,9 +161,7 @@ describe("updateJob", () => {
       ...jobData,
       status: JobStatus.OPEN,
     });
-    expect(mocks.redisDel).toHaveBeenCalledWith(
-      "cache:jobs:org-123"
-    );
+    expect(mocks.redisDel).toHaveBeenCalledWith(["cache:jobs:org-123"]);
   });
 
   it("throws a 404 error when the job does not exist", async () => {
@@ -279,9 +275,7 @@ describe("closeJob", () => {
 
     expect(result.status).toBe(JobStatus.CLOSED);
 
-    expect(mocks.redisDel).toHaveBeenCalledWith(
-      "cache:jobs:org-123"
-    );
+    expect(mocks.redisDel).toHaveBeenCalledWith(["cache:jobs:org-123"]);
   });
 
   it("throws a 404 error when the job does not exist", async () => {
@@ -356,9 +350,7 @@ describe("reopenJob", () => {
 
         expect(result.status).toBe(JobStatus.OPEN);
 
-        expect(mocks.redisDel).toHaveBeenCalledWith(
-            "cache:jobs:org-123"
-        );
+        expect(mocks.redisDel).toHaveBeenCalledWith(["cache:jobs:org-123"]);
     });
 
     it("throws a 404 error when the job does not exist", async() => {

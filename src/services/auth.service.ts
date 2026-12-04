@@ -8,8 +8,10 @@ import * as userRepository from "../repositories/user.repository.js";
 import * as inviteRepository from "../repositories/invite.repository.js";
 import * as otpRepository from "../repositories/otp.repository.js";
 import { generateToken, AuthTokens } from "../utils/tokenService.js";
-import { queueOtpEmail } from "../queues/email.producer.js";
+import { sendOTPEmail } from "./email.service.js";
+import { getIO } from "../config/socket.js";
 import ApiError from "../utils/ApiError.js";
+import { isTokenRevoked } from "../utils/tokenBlacklist.js";
 
 const generateOTP = (): string => {
   return crypto.randomInt(100000, 999999).toString();
@@ -41,7 +43,10 @@ export const sendSignupOTP = async ({ email }: { email: string }) => {
     purpose: "SIGNUP",
   });
 
-  await queueOtpEmail({ email, otp, purpose: "SIGNUP" });
+  const emailResult = await sendOTPEmail({ email, otp, purpose: "SIGNUP" });
+  if (!emailResult.success) {
+    throw new ApiError(502, "Unable to send OTP email. Please try again later.");
+  }
 
   return {
     message: "OTP sent successfully",
@@ -107,7 +112,14 @@ export const sendPasswordResetOTP = async ({ email }: { email: string }) => {
     purpose: "PASSWORD_RESET",
   });
 
-  await queueOtpEmail({ email, otp, purpose: "PASSWORD_RESET" });
+  const emailResult = await sendOTPEmail({
+    email,
+    otp,
+    purpose: "PASSWORD_RESET",
+  });
+  if (!emailResult.success) {
+    throw new ApiError(502, "Unable to send password reset email. Please try again later.");
+  }
 
   return {
     message: "Password reset code sent successfully",
@@ -233,7 +245,11 @@ export const register = async ({
     return {
       user: {
         id: user.id,
+        name: user.name,
+        email: user.email,
         role: user.role,
+        organizationId: user.organizationId,
+        organizationName: organizationName, // the org name we just created
       },
       organization: {
         id: organization.id,
@@ -264,18 +280,27 @@ export const login = async ({ email, password }: { email?: string; password?: st
     organizationId: user.organizationId,
   });
 
+  let organizationName: string | null = null;
+  if (user.organizationId) {
+    const organization = await organizationRepository.findById(user.organizationId);
+    organizationName = organization?.name || null;
+  }
+
   return {
     user: {
       id: user.id,
+      name: user.name,
+      email: user.email,
       role: user.role,
       organizationId: user.organizationId,
+      organizationName,
     },
     tokens,
   };
 };
 
-export const refresh = async (cookies: Record<string, any>) => {
-  const refreshToken = cookies?.refreshToken;
+export const refresh = async (cookies: Record<string, any>, refreshTokenFallback?: string) => {
+  const refreshToken = cookies?.refreshToken || refreshTokenFallback;
 
   if (!refreshToken) {
     throw new ApiError(401, "Refresh token not found");
@@ -284,6 +309,10 @@ export const refresh = async (cookies: Record<string, any>) => {
   try {
     const refreshSecret: Secret = process.env.JWT_REFRESH_SECRET || "";
     const decoded = jwt.verify(refreshToken, refreshSecret) as any;
+
+    if (await isTokenRevoked(refreshToken)) {
+      throw new ApiError(401, "Refresh token has been revoked. Please log in again.");
+    }
 
     const newAccessToken = generateToken({
       userId: decoded.userId,
@@ -294,7 +323,11 @@ export const refresh = async (cookies: Record<string, any>) => {
     return {
       accessToken: newAccessToken,
     };
-  } catch {
+  } catch (error) {
+    if (error instanceof ApiError) {
+      throw error;
+    }
+
     throw new ApiError(401, "Invalid or expired refresh token");
   }
 };
@@ -363,18 +396,40 @@ export const acceptInvite = async ({
 
   await inviteRepository.markAccepted(invite.id);
 
+  // Fetch org name so the frontend can seed the profile immediately
+  const organization = await organizationRepository.findById(invite.organizationId);
+
   const tokens = generateToken({
     userId: user.id,
     role: user.role,
     organizationId: user.organizationId,
   });
 
+  // Notify all admins in the org room so TeamPage updates in real-time
+  try {
+    const io = getIO();
+    io.to(`org:${invite.organizationId}`).emit("invite:accepted", {
+      userId: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      organizationId: user.organizationId,
+      isActive: user.isActive,
+      createdAt: user.createdAt,
+    });
+  } catch {
+    // Socket not critical — log and continue
+    console.warn("[Socket] Could not emit invite:accepted");
+  }
+
   return {
     user: {
       id: user.id,
+      name: user.name,
       email: user.email,
       role: user.role,
-      name: user.name,
+      organizationId: user.organizationId,
+      organizationName: organization?.name ?? null,
     },
     tokens,
   };

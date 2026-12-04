@@ -3,6 +3,12 @@ import request from "supertest";
 import jwt from "jsonwebtoken";
 import { SERVER_CONFIG } from "../config/server.config.js";
 
+vi.mock("../config/redis.js", () => ({
+  redis: {
+    exists: vi.fn().mockResolvedValue(0),
+  },
+}));
+
 const serviceMocks = vi.hoisted(() => ({
   getOrganizationJobs: vi.fn(),
   createJob: vi.fn(),
