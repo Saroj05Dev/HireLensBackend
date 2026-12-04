@@ -8,12 +8,12 @@ export const getCached = async <T>(key: string): Promise<T | null> => {
     try {
       return JSON.parse(value) as T;
     } catch (error) {
-      console.error(`[Cache] Invalid JSON for key ${key}:`, error);
+      console.error("[Cache] Invalid JSON for key:", key, error);
       await deleteCached(key);
       return null;
     }
   } catch (error) {
-    console.error(`[Cache] Read failed for key ${key}:`, error);
+    console.error("[Cache] Read failed for key:", key, error);
     return null;
   }
 };
@@ -26,7 +26,7 @@ export const setCached = async <T>(
   try {
     await redis.set(key, JSON.stringify(value), { EX: ttlSeconds });
   } catch (error) {
-    console.error(`[Cache] Write failed for key ${key}:`, error);
+    console.error("[Cache] Write failed for key:", key, error);
   }
 };
 
